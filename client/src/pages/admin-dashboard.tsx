@@ -272,12 +272,12 @@ export default function AdminDashboard() {
               <div className="flex justify-between items-center">
                 <CardTitle className="text-custom-gray">Recent Orders</CardTitle>
                 <div className="flex gap-3">
-                  <Select defaultValue="">
+                  <Select defaultValue="all">
                     <SelectTrigger className="w-48">
                       <SelectValue placeholder="Filter by Status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">All Orders</SelectItem>
+                      <SelectItem value="all">All Orders</SelectItem>
                       <SelectItem value="pending">Pending</SelectItem>
                       <SelectItem value="shipped">Shipped</SelectItem>
                       <SelectItem value="delivered">Delivered</SelectItem>

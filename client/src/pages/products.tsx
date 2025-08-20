@@ -44,10 +44,11 @@ export default function Products() {
   };
 
   const handleCategoryChange = (category: string) => {
-    setSelectedCategory(category);
+    const actualCategory = category === "all" ? "" : category;
+    setSelectedCategory(actualCategory);
     const params = new URLSearchParams();
     if (searchQuery) params.set('search', searchQuery);
-    if (category) params.set('category', category);
+    if (actualCategory) params.set('category', actualCategory);
     setLocation(`/products${params.toString() ? '?' + params.toString() : ''}`);
   };
 
@@ -87,12 +88,12 @@ export default function Products() {
           </form>
           
           <div className="flex gap-4 items-center">
-            <Select value={selectedCategory || categoryFromUrl} onValueChange={handleCategoryChange}>
+            <Select value={selectedCategory || categoryFromUrl || "all"} onValueChange={handleCategoryChange}>
               <SelectTrigger className="w-48" data-testid="select-category">
                 <SelectValue placeholder="All Categories" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Categories</SelectItem>
+                <SelectItem value="all">All Categories</SelectItem>
                 {categories.map((category) => (
                   <SelectItem key={category.id} value={category.slug}>
                     {category.name}

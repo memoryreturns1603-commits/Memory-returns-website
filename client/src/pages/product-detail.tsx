@@ -109,10 +109,10 @@ export default function ProductDetail() {
 
           <div className="flex items-center gap-4">
             <Badge 
-              variant={product.stock > 0 ? "secondary" : "destructive"}
+              variant={(product.stock !== null && product.stock > 0) ? "secondary" : "destructive"}
               data-testid="badge-stock-status"
             >
-              {product.stock > 0 ? `${product.stock} in stock` : 'Out of Stock'}
+              {(product.stock !== null && product.stock > 0) ? `${product.stock} in stock` : 'Out of Stock'}
             </Badge>
             {product.isActive && (
               <Badge variant="outline" data-testid="badge-active">Active</Badge>
@@ -122,7 +122,7 @@ export default function ProductDetail() {
             )}
           </div>
 
-          {product.stock <= 5 && product.stock > 0 && (
+          {product.stock !== null && product.stock <= 5 && product.stock > 0 && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
               <p className="text-yellow-800 text-sm" data-testid="text-low-stock">
                 ⚠️ Only {product.stock} left in stock - order soon!
@@ -136,20 +136,20 @@ export default function ProductDetail() {
                 size="lg"
                 className="flex-1 bg-black text-white hover:bg-custom-gray"
                 onClick={() => setLocation('/custom-orders')}
-                disabled={product.stock === 0}
+                disabled={product.stock !== null && product.stock === 0}
                 data-testid="button-customize"
               >
-                {product.stock === 0 ? 'Out of Stock' : 'Customize Product'}
+                {(product.stock !== null && product.stock === 0) ? 'Out of Stock' : 'Customize Product'}
               </Button>
             ) : (
               <Button 
                 size="lg"
                 className="flex-1 bg-black text-white hover:bg-custom-gray"
                 onClick={handleAddToCart}
-                disabled={isAddingToCart || product.stock === 0}
+                disabled={isAddingToCart || (product.stock !== null && product.stock === 0)}
                 data-testid="button-add-to-cart"
               >
-                {product.stock === 0 ? 'Out of Stock' : isAddingToCart ? 'Adding...' : 'Add to Cart'}
+                {(product.stock !== null && product.stock === 0) ? 'Out of Stock' : isAddingToCart ? 'Adding...' : 'Add to Cart'}
               </Button>
             )}
           </div>

@@ -12,8 +12,7 @@ export function useAuth() {
   const { data: user, isLoading } = useQuery<User | null>({
     queryKey: ["/api/auth/me"],
     retry: false,
-    staleTime: Infinity,
-    errorCallback: () => null
+    staleTime: Infinity
   });
 
   const loginMutation = useMutation({

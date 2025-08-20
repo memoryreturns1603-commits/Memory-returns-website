@@ -57,7 +57,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             <span className="text-lg font-bold text-black">
               ₹{parseFloat(product.price).toFixed(2)}
             </span>
-            {product.stock <= 5 && product.stock > 0 && (
+            {product.stock !== null && product.stock <= 5 && product.stock > 0 && (
               <Badge variant="outline" className="text-xs">
                 Only {product.stock} left
               </Badge>
@@ -68,17 +68,17 @@ export default function ProductCard({ product }: ProductCardProps) {
               <Button 
                 className="flex-1 bg-black text-white hover:bg-custom-gray transition-colors text-sm"
                 onClick={handleAddToCart}
-                disabled={isAddingToCart || product.stock === 0}
+                disabled={isAddingToCart || (product.stock !== null && product.stock === 0)}
               >
-                {product.stock === 0 ? 'Out of Stock' : 'Customize'}
+                {(product.stock !== null && product.stock === 0) ? 'Out of Stock' : 'Customize'}
               </Button>
             ) : (
               <Button 
                 className="flex-1 bg-black text-white hover:bg-custom-gray transition-colors text-sm"
                 onClick={handleAddToCart}
-                disabled={isAddingToCart || product.stock === 0}
+                disabled={isAddingToCart || (product.stock !== null && product.stock === 0)}
               >
-                {product.stock === 0 ? 'Out of Stock' : isAddingToCart ? 'Adding...' : 'Add to Cart'}
+                {(product.stock !== null && product.stock === 0) ? 'Out of Stock' : isAddingToCart ? 'Adding...' : 'Add to Cart'}
               </Button>
             )}
           </div>
