@@ -1,9 +1,13 @@
 import { useState, useRef, useCallback } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import { RotateCw, Crop, Upload, Download } from "lucide-react";
 
 interface CustomizationSettings {
@@ -64,8 +68,10 @@ const productOptions: ProductOption[] = [
 
 export default function CustomOrderDesigner({ onOrderCreate }: CustomOrderDesignerProps) {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<string>("");
   const [selectedSize, setSelectedSize] = useState<string>("");
+  const [specialInstructions, setSpecialInstructions] = useState<string>("");
   const [customization, setCustomization] = useState<CustomizationSettings>({
     zoom: 100,
     positionX: 0,
@@ -76,25 +82,40 @@ export default function CustomOrderDesigner({ onOrderCreate }: CustomOrderDesign
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { toast } = useToast();
 
-  const handleImageUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 10 * 1024 * 1024) {
-      toast({
-        title: "File too large",
-        description: "Please select an image under 10MB",
-        variant: "destructive",
-      });
-      return;
+  const uploadImageMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('image', file);
+      const response = await apiRequest("POST", "/api/upload", formData);
+      return response.json();
     }
+  });
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setUploadedImage(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-  }, [toast]);
+  const handleImageUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+
+    files.forEach(file => {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: "Please select images under 10MB each",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setUploadedFiles(prev => [...prev, file]);
+      
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (!uploadedImage) {
+          setUploadedImage(e.target?.result as string);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }, [toast, uploadedImage]);
 
   const handleDrop = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -139,28 +160,48 @@ export default function CustomOrderDesigner({ onOrderCreate }: CustomOrderDesign
     return size?.price || 0;
   };
 
-  const handleCreateOrder = () => {
-    if (!uploadedImage || !selectedProduct || !selectedSize) {
+  const handleCreateOrder = async () => {
+    if (!uploadedFiles.length || !selectedProduct || !selectedSize) {
       toast({
         title: "Missing information",
-        description: "Please upload an image and select product and size",
+        description: "Please upload at least one image and select product and size",
         variant: "destructive",
       });
       return;
     }
 
-    const orderData = {
-      productType: selectedProduct,
-      specifications: {
+    try {
+      // Upload all images first
+      const uploadPromises = uploadedFiles.map(file => uploadImageMutation.mutateAsync(file));
+      const uploadResults = await Promise.all(uploadPromises);
+      const imageUrls = uploadResults.map(result => result.url);
+
+      const formData = new FormData();
+      formData.append('productType', selectedProduct);
+      formData.append('specifications', JSON.stringify({
         product: getSelectedProductOption()?.name,
         size: selectedSize,
         customization,
-      },
-      uploadedImages: [uploadedImage],
-      estimatedPrice: getSelectedSizePrice(),
-    };
+        specialInstructions
+      }));
+      formData.append('estimatedPrice', getSelectedSizePrice().toString());
+      
+      // Append all uploaded files
+      uploadedFiles.forEach((file, index) => {
+        formData.append('images', file);
+      });
 
-    onOrderCreate(orderData);
+      const response = await apiRequest("POST", "/api/custom-orders", formData);
+      const order = await response.json();
+      
+      onOrderCreate(order);
+    } catch (error: any) {
+      toast({
+        title: "Upload failed",
+        description: error.message || "Failed to create custom order",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -259,11 +300,29 @@ export default function CustomOrderDesigner({ onOrderCreate }: CustomOrderDesign
           </CardContent>
         </Card>
 
+        {/* Special Instructions */}
+        <Card>
+          <CardContent className="p-6">
+            <h3 className="text-lg font-semibold text-custom-gray mb-4">3. Special Instructions</h3>
+            <div className="space-y-4">
+              <Label htmlFor="instructions">Add any special instructions for your custom order</Label>
+              <Textarea
+                id="instructions"
+                placeholder="Enter specific requirements, color preferences, text to add, etc."
+                value={specialInstructions}
+                onChange={(e) => setSpecialInstructions(e.target.value)}
+                className="min-h-[100px]"
+                data-testid="textarea-special-instructions"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Image Editing Tools */}
         {uploadedImage && (
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-custom-gray mb-4">3. Adjust Your Image</h3>
+              <h3 className="text-lg font-semibold text-custom-gray mb-4">4. Adjust Your Image</h3>
               
               <div className="space-y-4">
                 <div className="flex gap-2">
