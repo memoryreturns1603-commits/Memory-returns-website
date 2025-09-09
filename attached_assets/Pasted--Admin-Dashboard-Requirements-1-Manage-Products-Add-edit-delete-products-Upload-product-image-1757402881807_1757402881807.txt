@@ -1,0 +1,106 @@
+🔧 Admin Dashboard Requirements
+1. Manage Products
+
+Add, edit, delete products
+
+Upload product images (validate file type and size)
+
+Set and update stock quantity
+
+Validate all fields to prevent empty or invalid entries
+
+✅ Ensure that newly added products are dynamically rendered and immediately visible in both the admin panel and user panel product listings
+
+2. Manage Orders
+
+View all orders placed by users
+
+Update order status: Pending, Shipped, Delivered, Returned
+
+Add/edit shipping details (tracking number, courier name)
+
+Ensure status updates reflect correctly on both admin and user panels
+
+3. Manage Users
+
+View user list
+
+Access individual user order history
+
+Ensure user details are correctly fetched and displayed
+
+Prevent unauthorized access to user data
+
+4. Manage Returns
+
+View return requests
+
+Approve or decline with reason
+
+Update return status and notify user
+
+Ensure return logic does not conflict with order status
+
+👤 User Panel Requirements
+1. User Login & Details
+
+Secure login with session management
+
+Display user profile and editable details
+
+Show order history with live status updates
+
+Handle login errors gracefully (invalid credentials, session timeout)
+
+2. Product Browsing & Ordering
+
+Display product list with images, stock, and price
+
+✅ Ensure products added by admin are dynamically shown in the user panel without requiring page refresh or manual sync
+
+Add “Add to Cart” button for each product
+
+Allow users to view, update, and remove items from cart
+
+Validate cart and checkout process to avoid empty or duplicate orders
+
+3. Custom Order Feature
+
+Allow users to upload an image for custom printing
+
+Accept product details: size, color, quantity, material
+
+Include a text field for special instructions
+
+Store uploaded image and instructions with the order
+
+Ensure image is viewable/downloadable by admin
+
+Confirm order placement with success message and order ID
+
+Prevent errors during image upload or form submission
+
+✅ Final Requirement
+Ensure order confirmation reflects correctly on both user side and admin side. No errors should occur during:
+
+Product addition
+
+Dynamic product rendering
+
+User login
+
+Cart operations
+
+Custom order placement
+
+Image upload
+
+Order status updates
+
+All data must be:
+
+Properly validated
+
+Stored securely in the database
+
+Synced across user and admin interfaces in real time
