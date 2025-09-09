@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import { Package, Truck, Users, ShoppingCart, Eye, Edit, Plus, BarChart } from "lucide-react";
-import type { Order, CustomOrder, Shipment, Return } from "@shared/schema";
+import type { Order, CustomOrder, Shipment, Return, Product, Category, User } from "@shared/schema";
 
 const createShipmentSchema = z.object({
   orderId: z.string().min(1, "Order ID is required"),
@@ -59,6 +59,21 @@ export default function AdminDashboard() {
 
   const { data: returns = [], isLoading: returnsLoading } = useQuery<Return[]>({
     queryKey: ["/api/returns"],
+    enabled: !!user && user.role === "admin"
+  });
+
+  const { data: products = [], isLoading: productsLoading } = useQuery<Product[]>({
+    queryKey: ["/api/products"],
+    enabled: !!user && user.role === "admin"
+  });
+
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+    enabled: !!user && user.role === "admin"
+  });
+
+  const { data: users = [], isLoading: usersLoading } = useQuery<User[]>({
+    queryKey: ["/api/users"],
     enabled: !!user && user.role === "admin"
   });
 
@@ -258,9 +273,11 @@ export default function AdminDashboard() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="orders">Orders & Tracking</TabsTrigger>
-          <TabsTrigger value="shipments">Courier Management</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-6">
+          <TabsTrigger value="orders">Orders</TabsTrigger>
+          <TabsTrigger value="products">Products</TabsTrigger>
+          <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="shipments">Shipments</TabsTrigger>
           <TabsTrigger value="custom-orders">Custom Orders</TabsTrigger>
           <TabsTrigger value="returns">Returns</TabsTrigger>
         </TabsList>
@@ -505,6 +522,27 @@ export default function AdminDashboard() {
           </Card>
         </TabsContent>
 
+        {/* Products Management Tab */}
+        <TabsContent value="products" className="space-y-6">
+          <ProductManagement 
+            products={products} 
+            categories={categories}
+            isLoading={productsLoading}
+            queryClient={queryClient}
+            toast={toast}
+          />
+        </TabsContent>
+
+        {/* Users Management Tab */}
+        <TabsContent value="users" className="space-y-6">
+          <UsersManagement 
+            users={users}
+            isLoading={usersLoading}
+            queryClient={queryClient}
+            toast={toast}
+          />
+        </TabsContent>
+
         {/* Shipments Tab */}
         <TabsContent value="shipments" className="space-y-6">
           <Card className="border-gray-200">
@@ -745,5 +783,518 @@ export default function AdminDashboard() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+// Product Management Component
+function ProductManagement({ products, categories, isLoading, queryClient, toast }: {
+  products: Product[];
+  categories: Category[];
+  isLoading: boolean;
+  queryClient: any;
+  toast: any;
+}) {
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+
+  const productForm = useForm({
+    resolver: zodResolver(z.object({
+      name: z.string().min(1, "Product name is required"),
+      description: z.string().optional(),
+      price: z.string().min(1, "Price is required"),
+      categoryId: z.string().min(1, "Category is required"),
+      stock: z.number().min(0, "Stock must be non-negative"),
+      isCustomizable: z.boolean().default(false),
+      isActive: z.boolean().default(true),
+    })),
+    defaultValues: {
+      name: "",
+      description: "",
+      price: "",
+      categoryId: "",
+      stock: 0,
+      isCustomizable: false,
+      isActive: true,
+    }
+  });
+
+  const uploadImageMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('image', file);
+      const response = await apiRequest("POST", "/api/upload", formData);
+      return response.json();
+    }
+  });
+
+  const createProductMutation = useMutation({
+    mutationFn: async (data: any) => {
+      let imageUrl = "";
+      if (imageFile) {
+        const uploadResult = await uploadImageMutation.mutateAsync(imageFile);
+        imageUrl = uploadResult.url;
+      }
+      
+      const productData = { ...data, image: imageUrl };
+      const response = await apiRequest("POST", "/api/products", productData);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      setShowAddDialog(false);
+      setImageFile(null);
+      productForm.reset();
+      toast({ title: "Success", description: "Product created successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const updateProductMutation = useMutation({
+    mutationFn: async ({ id, updates }: { id: string; updates: any }) => {
+      const response = await apiRequest("PUT", `/api/products/${id}`, updates);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      toast({ title: "Success", description: "Product updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const deleteProductMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await apiRequest("DELETE", `/api/products/${id}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      toast({ title: "Success", description: "Product deleted successfully" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const onSubmitProduct = (data: any) => {
+    createProductMutation.mutate(data);
+  };
+
+  return (
+    <Card className="border-gray-200">
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle className="text-custom-gray">Product Management</CardTitle>
+          <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+            <DialogTrigger asChild>
+              <Button className="bg-black text-white hover:bg-custom-gray" data-testid="button-add-product">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Product
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Add New Product</DialogTitle>
+              </DialogHeader>
+              <Form {...productForm}>
+                <form onSubmit={productForm.handleSubmit(onSubmitProduct)} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={productForm.control}
+                      name="name"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Product Name</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Enter product name" {...field} data-testid="input-product-name" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    
+                    <FormField
+                      control={productForm.control}
+                      name="price"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Price (₹)</FormLabel>
+                          <FormControl>
+                            <Input placeholder="0.00" {...field} data-testid="input-product-price" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <FormField
+                    control={productForm.control}
+                    name="description"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Description</FormLabel>
+                        <FormControl>
+                          <Textarea placeholder="Product description" {...field} data-testid="input-product-description" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={productForm.control}
+                      name="categoryId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Category</FormLabel>
+                          <FormControl>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                              <SelectTrigger data-testid="select-product-category">
+                                <SelectValue placeholder="Select category" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {categories.map((category) => (
+                                  <SelectItem key={category.id} value={category.id}>
+                                    {category.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={productForm.control}
+                      name="stock"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Stock Quantity</FormLabel>
+                          <FormControl>
+                            <Input 
+                              type="number" 
+                              placeholder="0" 
+                              {...field} 
+                              onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                              data-testid="input-product-stock"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="space-y-4">
+                    <Label>Product Image</Label>
+                    <Input 
+                      type="file" 
+                      accept="image/*"
+                      onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                      data-testid="input-product-image"
+                    />
+                  </div>
+
+                  <div className="flex gap-4">
+                    <div className="flex items-center space-x-2">
+                      <FormField
+                        control={productForm.control}
+                        name="isCustomizable"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center space-x-2">
+                            <FormControl>
+                              <input 
+                                type="checkbox" 
+                                checked={field.value}
+                                onChange={field.onChange}
+                                data-testid="checkbox-customizable"
+                              />
+                            </FormControl>
+                            <FormLabel className="!mt-0">Customizable</FormLabel>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <div className="flex items-center space-x-2">
+                      <FormField
+                        control={productForm.control}
+                        name="isActive"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center space-x-2">
+                            <FormControl>
+                              <input 
+                                type="checkbox" 
+                                checked={field.value}
+                                onChange={field.onChange}
+                                data-testid="checkbox-active"
+                              />
+                            </FormControl>
+                            <FormLabel className="!mt-0">Active</FormLabel>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  <Button 
+                    type="submit" 
+                    className="w-full bg-black text-white hover:bg-custom-gray"
+                    disabled={createProductMutation.isPending}
+                    data-testid="button-submit-product"
+                  >
+                    {createProductMutation.isPending ? "Creating..." : "Create Product"}
+                  </Button>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-4">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-16 bg-gray-100 rounded animate-pulse" />
+            ))}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Image</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Name</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Category</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Price</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Stock</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Status</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {products.map((product) => {
+                  const category = categories.find(c => c.id === product.categoryId);
+                  return (
+                    <tr key={product.id} className="hover:bg-gray-50" data-testid={`row-product-${product.id}`}>
+                      <td className="px-4 py-3">
+                        <img 
+                          src={product.image || '/api/placeholder/40/40'} 
+                          alt={product.name}
+                          className="w-10 h-10 object-cover rounded"
+                          data-testid={`img-product-${product.id}`}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-sm font-medium text-custom-gray" data-testid={`text-product-name-${product.id}`}>
+                        {product.name}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-product-category-${product.id}`}>
+                        {category?.name || 'Uncategorized'}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-custom-gray font-medium" data-testid={`text-product-price-${product.id}`}>
+                        ₹{parseFloat(product.price).toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-product-stock-${product.id}`}>
+                        {product.stock}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge className={product.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'} data-testid={`status-product-${product.id}`}>
+                          {product.isActive ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex gap-2">
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => {
+                              const newStock = prompt('Enter new stock quantity:', product.stock?.toString() || '0');
+                              if (newStock !== null) {
+                                updateProductMutation.mutate({ 
+                                  id: product.id, 
+                                  updates: { stock: parseInt(newStock) || 0 }
+                                });
+                              }
+                            }}
+                            data-testid={`button-edit-stock-${product.id}`}
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => {
+                              updateProductMutation.mutate({ 
+                                id: product.id, 
+                                updates: { isActive: !product.isActive }
+                              });
+                            }}
+                            data-testid={`button-toggle-active-${product.id}`}
+                          >
+                            {product.isActive ? 'Deactivate' : 'Activate'}
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => {
+                              if (confirm('Are you sure you want to delete this product?')) {
+                                deleteProductMutation.mutate(product.id);
+                              }
+                            }}
+                            className="text-red-600 hover:text-red-800"
+                            data-testid={`button-delete-${product.id}`}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Users Management Component
+function UsersManagement({ users, isLoading, queryClient, toast }: {
+  users: User[];
+  isLoading: boolean;
+  queryClient: any;
+  toast: any;
+}) {
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+
+  const { data: userOrders = [] } = useQuery<Order[]>({
+    queryKey: ["/api/users", selectedUser?.id, "orders"],
+    enabled: !!selectedUser,
+    queryFn: async () => {
+      const response = await apiRequest("GET", `/api/users/${selectedUser!.id}/orders`);
+      return response.json();
+    }
+  });
+
+  return (
+    <Card className="border-gray-200">
+      <CardHeader>
+        <CardTitle className="text-custom-gray">Users Management</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-4">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-16 bg-gray-100 rounded animate-pulse" />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Name</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Email</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Role</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Joined</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {users.map((user) => (
+                    <tr key={user.id} className="hover:bg-gray-50" data-testid={`row-user-${user.id}`}>
+                      <td className="px-4 py-3 text-sm font-medium text-custom-gray" data-testid={`text-user-name-${user.id}`}>
+                        {user.name}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-user-email-${user.id}`}>
+                        {user.email}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge className={user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'} data-testid={`text-user-role-${user.id}`}>
+                          {user.role}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-user-joined-${user.id}`}>
+                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={() => setSelectedUser(selectedUser?.id === user.id ? null : user)}
+                          data-testid={`button-view-orders-${user.id}`}
+                        >
+                          <Eye className="h-4 w-4 mr-1" />
+                          {selectedUser?.id === user.id ? 'Hide' : 'View'} Orders
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {selectedUser && (
+              <Card className="border-gray-200">
+                <CardHeader>
+                  <CardTitle className="text-lg">Orders for {selectedUser.name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {userOrders.length === 0 ? (
+                    <p className="text-custom-gray text-center py-4" data-testid={`text-no-orders-${selectedUser.id}`}>
+                      No orders found for this user.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Order ID</th>
+                            <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Total</th>
+                            <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Status</th>
+                            <th className="px-4 py-3 text-left text-sm font-medium text-custom-gray">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200">
+                          {userOrders.map((order) => (
+                            <tr key={order.id} className="hover:bg-gray-50" data-testid={`row-order-${order.id}`}>
+                              <td className="px-4 py-3 text-sm font-medium text-custom-gray" data-testid={`text-order-id-${order.id}`}>
+                                #{order.id.slice(0, 8)}
+                              </td>
+                              <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-order-total-${order.id}`}>
+                                ₹{parseFloat(order.total).toFixed(2)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge className={order.status === 'delivered' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'} data-testid={`status-order-${order.id}`}>
+                                  {order.status}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3 text-sm text-custom-gray" data-testid={`text-order-date-${order.id}`}>
+                                {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : 'N/A'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
