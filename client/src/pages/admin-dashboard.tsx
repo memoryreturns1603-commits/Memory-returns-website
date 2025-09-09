@@ -642,14 +642,14 @@ export default function AdminDashboard() {
                         </Badge>
                       </div>
 
-                      {order.specifications && (
+                      {order.specifications ? (
                         <div className="bg-gray-50 rounded p-3 mb-3">
                           <h4 className="text-sm font-medium text-custom-gray mb-1">Specifications:</h4>
                           <pre className="text-xs text-custom-gray whitespace-pre-wrap">
                             {JSON.stringify(order.specifications, null, 2)}
                           </pre>
                         </div>
-                      )}
+                      ) : null}
 
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm">
