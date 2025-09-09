@@ -5,18 +5,23 @@ export interface IStorage {
   // User management
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUsers(): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
+  getUserOrders(userId: string): Promise<Order[]>;
   
   // Categories
   getCategories(): Promise<Category[]>;
   getCategoryBySlug(slug: string): Promise<Category | undefined>;
   createCategory(category: InsertCategory): Promise<Category>;
+  updateCategory(id: string, updates: Partial<Category>): Promise<Category | undefined>;
+  deleteCategory(id: string): Promise<boolean>;
   
   // Products
   getProducts(filters?: { categoryId?: string; search?: string }): Promise<Product[]>;
   getProduct(id: string): Promise<Product | undefined>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<Product>): Promise<Product | undefined>;
+  deleteProduct(id: string): Promise<boolean>;
   
   // Orders
   getOrders(userId?: string): Promise<Order[]>;
@@ -32,7 +37,7 @@ export interface IStorage {
   getCartItems(userId: string): Promise<CartItem[]>;
   addToCart(item: InsertCartItem): Promise<CartItem>;
   updateCartItem(id: string, updates: Partial<CartItem>): Promise<CartItem | undefined>;
-  removeFromCart(id: string): Promise<boolean>;
+  removeFromCart(id: string, userId: string): Promise<boolean>;
   clearCart(userId: string): Promise<boolean>;
   
   // Custom Orders
@@ -147,9 +152,23 @@ export class MemStorage implements IStorage {
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id, createdAt: new Date() };
+    const user: User = { 
+      ...insertUser, 
+      id, 
+      role: insertUser.role || "user",
+      createdAt: new Date() 
+    };
     this.users.set(id, user);
     return user;
+  }
+
+  async getUsers(): Promise<User[]> {
+    return Array.from(this.users.values());
+  }
+
+  async getUserOrders(userId: string): Promise<Order[]> {
+    return Array.from(this.orders.values()).filter(order => order.userId === userId)
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }
 
   // Category methods
@@ -163,9 +182,28 @@ export class MemStorage implements IStorage {
 
   async createCategory(insertCategory: InsertCategory): Promise<Category> {
     const id = randomUUID();
-    const category: Category = { ...insertCategory, id, createdAt: new Date() };
+    const category: Category = { 
+      ...insertCategory, 
+      id, 
+      description: insertCategory.description || null,
+      isActive: insertCategory.isActive ?? true,
+      createdAt: new Date() 
+    };
     this.categories.set(id, category);
     return category;
+  }
+
+  async updateCategory(id: string, updates: Partial<Category>): Promise<Category | undefined> {
+    const category = this.categories.get(id);
+    if (!category) return undefined;
+    
+    const updatedCategory = { ...category, ...updates };
+    this.categories.set(id, updatedCategory);
+    return updatedCategory;
+  }
+
+  async deleteCategory(id: string): Promise<boolean> {
+    return this.categories.delete(id);
   }
 
   // Product methods
@@ -193,7 +231,17 @@ export class MemStorage implements IStorage {
 
   async createProduct(insertProduct: InsertProduct): Promise<Product> {
     const id = randomUUID();
-    const product: Product = { ...insertProduct, id, createdAt: new Date() };
+    const product: Product = { 
+      ...insertProduct, 
+      id, 
+      description: insertProduct.description || null,
+      categoryId: insertProduct.categoryId || null,
+      image: insertProduct.image || null,
+      stock: insertProduct.stock ?? 0,
+      isCustomizable: insertProduct.isCustomizable ?? false,
+      isActive: insertProduct.isActive ?? true,
+      createdAt: new Date() 
+    };
     this.products.set(id, product);
     return product;
   }
@@ -205,6 +253,10 @@ export class MemStorage implements IStorage {
     const updatedProduct = { ...product, ...updates };
     this.products.set(id, updatedProduct);
     return updatedProduct;
+  }
+
+  async deleteProduct(id: string): Promise<boolean> {
+    return this.products.delete(id);
   }
 
   // Order methods
@@ -222,7 +274,15 @@ export class MemStorage implements IStorage {
 
   async createOrder(insertOrder: InsertOrder): Promise<Order> {
     const id = randomUUID();
-    const order: Order = { ...insertOrder, id, createdAt: new Date() };
+    const order: Order = { 
+      ...insertOrder, 
+      id, 
+      status: insertOrder.status || "pending",
+      shippingAddress: insertOrder.shippingAddress || null,
+      courier: insertOrder.courier || null,
+      trackingId: insertOrder.trackingId || null,
+      createdAt: new Date() 
+    };
     this.orders.set(id, order);
     return order;
   }
@@ -243,7 +303,12 @@ export class MemStorage implements IStorage {
 
   async createOrderItem(insertItem: InsertOrderItem): Promise<OrderItem> {
     const id = randomUUID();
-    const item: OrderItem = { ...insertItem, id };
+    const item: OrderItem = { 
+      ...insertItem, 
+      id, 
+      quantity: insertItem.quantity ?? 1,
+      customizations: insertItem.customizations || null
+    };
     this.orderItems.set(id, item);
     return item;
   }
@@ -255,7 +320,13 @@ export class MemStorage implements IStorage {
 
   async addToCart(insertItem: InsertCartItem): Promise<CartItem> {
     const id = randomUUID();
-    const item: CartItem = { ...insertItem, id, createdAt: new Date() };
+    const item: CartItem = { 
+      ...insertItem, 
+      id, 
+      quantity: insertItem.quantity ?? 1,
+      customizations: insertItem.customizations || null,
+      createdAt: new Date() 
+    };
     this.cartItems.set(id, item);
     return item;
   }
@@ -269,7 +340,9 @@ export class MemStorage implements IStorage {
     return updatedItem;
   }
 
-  async removeFromCart(id: string): Promise<boolean> {
+  async removeFromCart(id: string, userId: string): Promise<boolean> {
+    const item = this.cartItems.get(id);
+    if (!item || item.userId !== userId) return false;
     return this.cartItems.delete(id);
   }
 
@@ -294,7 +367,16 @@ export class MemStorage implements IStorage {
 
   async createCustomOrder(insertOrder: InsertCustomOrder): Promise<CustomOrder> {
     const id = randomUUID();
-    const order: CustomOrder = { ...insertOrder, id, createdAt: new Date() };
+    const order: CustomOrder = { 
+      ...insertOrder, 
+      id, 
+      status: insertOrder.status || "pending",
+      uploadedImages: insertOrder.uploadedImages || null,
+      estimatedPrice: insertOrder.estimatedPrice || null,
+      finalPrice: insertOrder.finalPrice || null,
+      notes: insertOrder.notes || null,
+      createdAt: new Date() 
+    };
     this.customOrders.set(id, order);
     return order;
   }
@@ -326,6 +408,11 @@ export class MemStorage implements IStorage {
     const shipment: Shipment = { 
       ...insertShipment, 
       id, 
+      status: insertShipment.status || "preparing",
+      currentLocation: insertShipment.currentLocation || null,
+      estimatedDelivery: insertShipment.estimatedDelivery || null,
+      actualDelivery: insertShipment.actualDelivery || null,
+      distributionPath: insertShipment.distributionPath || null,
       createdAt: new Date(), 
       updatedAt: new Date() 
     };
@@ -360,6 +447,10 @@ export class MemStorage implements IStorage {
     const returnRequest: Return = { 
       ...insertReturn, 
       id, 
+      status: insertReturn.status || "pending",
+      processedDate: insertReturn.processedDate || null,
+      refundAmount: insertReturn.refundAmount || null,
+      adminNotes: insertReturn.adminNotes || null,
       requestDate: new Date(),
       createdAt: new Date() 
     };
