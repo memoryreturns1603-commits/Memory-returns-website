@@ -31,7 +31,24 @@ export default function Products() {
   });
 
   const { data: products = [], isLoading } = useQuery<Product[]>({
-    queryKey: ["/api/products", { category: categoryFromUrl || selectedCategory, search: searchFromUrl || searchQuery }]
+    queryKey: ["/api/products", { category: categoryFromUrl || selectedCategory, search: searchFromUrl || searchQuery }],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      const category = categoryFromUrl || selectedCategory;
+      const search = searchFromUrl || searchQuery;
+      
+      if (category) params.set('category', category);
+      if (search) params.set('search', search);
+      
+      const url = `/api/products${params.toString() ? '?' + params.toString() : ''}`;
+      const response = await fetch(url, { credentials: 'include' });
+      
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      
+      return response.json();
+    }
   });
 
   const handleSearch = (e: React.FormEvent) => {
