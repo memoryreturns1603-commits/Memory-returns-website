@@ -64,7 +64,14 @@ export default function AdminDashboard() {
 
   const { data: products = [], isLoading: productsLoading } = useQuery<Product[]>({
     queryKey: ["/api/products"],
-    enabled: !!user && user.role === "admin"
+    enabled: !!user && user.role === "admin",
+    queryFn: async () => {
+      const response = await fetch('/api/products', { credentials: 'include' });
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
+    }
   });
 
   const { data: categories = [] } = useQuery<Category[]>({
@@ -823,7 +830,18 @@ function ProductManagement({ products, categories, isLoading, queryClient, toast
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append('image', file);
-      const response = await apiRequest("POST", "/api/upload", formData);
+      
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include'
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Upload failed');
+      }
+      
       return response.json();
     }
   });
