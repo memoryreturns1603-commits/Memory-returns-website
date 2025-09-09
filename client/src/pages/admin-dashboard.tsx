@@ -832,8 +832,13 @@ function ProductManagement({ products, categories, isLoading, queryClient, toast
     mutationFn: async (data: any) => {
       let imageUrl = "";
       if (imageFile) {
-        const uploadResult = await uploadImageMutation.mutateAsync(imageFile);
-        imageUrl = uploadResult.url;
+        try {
+          const uploadResult = await uploadImageMutation.mutateAsync(imageFile);
+          imageUrl = uploadResult.url;
+        } catch (error) {
+          console.error('Image upload failed:', error);
+          // Continue without image if upload fails
+        }
       }
       
       const productData = { ...data, image: imageUrl };
@@ -845,6 +850,9 @@ function ProductManagement({ products, categories, isLoading, queryClient, toast
       setShowAddDialog(false);
       setImageFile(null);
       productForm.reset();
+      // Clear file input
+      const fileInput = document.querySelector('[data-testid="input-product-image"]') as HTMLInputElement;
+      if (fileInput) fileInput.value = '';
       toast({ title: "Success", description: "Product created successfully" });
     },
     onError: (error: any) => {
@@ -889,7 +897,16 @@ function ProductManagement({ products, categories, isLoading, queryClient, toast
       <CardHeader>
         <div className="flex justify-between items-center">
           <CardTitle className="text-custom-gray">Product Management</CardTitle>
-          <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+          <Dialog open={showAddDialog} onOpenChange={(open) => {
+            setShowAddDialog(open);
+            if (!open) {
+              setImageFile(null);
+              productForm.reset();
+              // Clear file input
+              const fileInput = document.querySelector('[data-testid="input-product-image"]') as HTMLInputElement;
+              if (fileInput) fileInput.value = '';
+            }
+          }}>
             <DialogTrigger asChild>
               <Button className="bg-black text-white hover:bg-custom-gray" data-testid="button-add-product">
                 <Plus className="h-4 w-4 mr-2" />
@@ -994,13 +1011,16 @@ function ProductManagement({ products, categories, isLoading, queryClient, toast
                   </div>
 
                   <div className="space-y-4">
-                    <Label>Product Image</Label>
+                    <Label>Product Image (Optional)</Label>
                     <Input 
                       type="file" 
                       accept="image/*"
                       onChange={(e) => setImageFile(e.target.files?.[0] || null)}
                       data-testid="input-product-image"
                     />
+                    {imageFile && (
+                      <p className="text-sm text-green-600">Selected: {imageFile.name}</p>
+                    )}
                   </div>
 
                   <div className="flex gap-4">
